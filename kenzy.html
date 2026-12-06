@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>I have a question for you</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=DM+Sans:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f6dfe3;--ink:#1d2340;--gold:#c98a1b;--rose:#d23f5f;--disc:#1d2340;--groove:#2d3560;--card:#fff7f2;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#12162b;--ink:#f7ead8;--gold:#e8b04a;--rose:#ff6b87;--disc:#07091a;--groove:#1b2145;--card:#1b2145}}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font-family:'DM Sans',system-ui,sans-serif;display:flex;justify-content:center;overflow:hidden}
+main{width:100%;max-width:440px;padding:20px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;position:relative}
+.record{width:min(58vw,240px);aspect-ratio:1;border-radius:50%;background:repeating-radial-gradient(circle,var(--disc) 0 3px,var(--groove) 3px 4px);display:grid;place-items:center;box-shadow:0 14px 40px rgba(0,0,0,.35);animation:spin 6s linear infinite}
+.record.fast{animation-duration:1.4s}
+.label{width:36%;aspect-ratio:1;border-radius:50%;background:var(--rose);display:grid;place-items:center;font-family:'DM Serif Display',Georgia,serif;color:#fff;font-size:clamp(11px,3.4vw,15px);line-height:1.1;position:relative}
+.label::after{content:"";position:absolute;width:8%;aspect-ratio:1;border-radius:50%;background:var(--bg)}
+@keyframes spin{to{transform:rotate(360deg)}}
+h1{font-family:'DM Serif Display',Georgia,serif;font-weight:400;font-size:clamp(28px,8vw,40px);line-height:1.1;margin:28px 0 8px}
+p{margin:0 0 18px;font-size:18px;line-height:1.5;max-width:30ch;margin-inline:auto}
+button,.btn{font:600 17px 'DM Sans',system-ui,sans-serif;border:0;border-radius:999px;padding:14px 28px;cursor:pointer;text-decoration:none;display:inline-block;transition:transform .15s}
+button:active{transform:scale(.96)}
+button:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
+.primary{background:var(--rose);color:#fff}
+.row{display:flex;gap:14px;flex-wrap:wrap;justify-content:center;align-items:center;min-height:64px}
+#no{position:fixed;background:var(--card);color:var(--ink);border:2px solid var(--gold);transition:left .25s,top .25s}
+#msg,#q{display:none}
+#line{min-height:8em;transition:opacity .3s}
+canvas{position:fixed;inset:0;pointer-events:none;z-index:5}
+#mute{position:fixed;top:calc(env(safe-area-inset-top,0px) + 12px);right:12px;z-index:6;padding:8px 14px;font-size:14px;background:var(--card);color:var(--ink);border:2px solid var(--gold);display:none}
+@media (prefers-reduced-motion:reduce){.record{animation-duration:20s}}
+</style>
+</head>
+<body>
+<button id="mute" aria-label="Toggle music">Music on</button>
+<main>
+  <div class="record" id="rec"><div class="label">Side<br>A</div></div>
+
+  <section id="intro">
+    <h1 id="hello">Hey you</h1>
+    <p>I made something for you. Turn your sound on.</p>
+    <div class="row"><button class="primary" id="open">Open it</button></div>
+  </section>
+
+  <section id="msg">
+    <p id="line"></p>
+    <div class="row"><button class="primary" id="next">Next</button></div>
+  </section>
+
+  <section id="q">
+    <h1 id="ask">Will you be my girlfriend?</h1>
+    <p id="sub">Take your time. Well, not too much.</p>
+    <div class="row" id="btns">
+      <button class="primary" id="yes">Yes</button>
+      <button id="no">No</button>
+    </div>
+  </section>
+</main>
+<canvas id="c"></canvas>
+<script>
+(function(){
+  var $=function(i){return document.getElementById(i)};
+
+  /* ===== EDIT THESE: the personal message, one screen per line ===== */
+  var MESSAGE=[
+    "This isn\u2019t how I wanted to say this. I was waiting to see you in person, but I know that\u2019s kind of hard right now.",
+    "For a long time, I kept looking for something real, and kept running into walls.",
+    "Somewhere along the way, I went quiet inside. I was tired, and lonelier than I ever let on.",
+    "Then you came along, and a part of me I thought was gone woke back up.",
+    "You made me want to open my heart again, and remember how much of life I\u2019ve been standing outside of.",
+    "You\u2019re brilliant, gentle, and you love so fully. Every call with you pulls me a little closer, and hanging up gets harder every time.",
+    "Your smile. Your books. That little one who is so clearly yours. All of it brings a light into my life I had forgotten existed.",
+    "Thank you for letting me in. I want to build memories with you that we\u2019ll still be talking about years from now, and a family worth coming home to.",
+    "So, with all of that said\u2026"
+  ];
+  /* ================================================================ */
+
+  var name="Kenzy";
+  try{var hn=decodeURIComponent(location.hash.slice(1)).replace(/[^\p{L} \-']/gu,"").slice(0,30);if(hn)name=hn}catch(e){}
+  if(name)$("hello").textContent="Hey "+name;
+
+  /* ---- generated slow R&B instrumental (Web Audio, original, royalty free) ---- */
+  var ac,master,on=false,timer,nextT=0,step=0,BPM=62,eighth=60/BPM/2;
+  /* Dm9 - Gm9 - Bbmaj7 - A7 */
+  var CH=[[57,60,64,65],[58,62,65,69],[57,62,65,69],[55,61,64,67]],BS=[38,43,46,45];
+  var MEL={2:76,5:74,10:72,13:69,18:74,21:77,26:76,29:73};
+  function hz(m){return 440*Math.pow(2,(m-69)/12)}
+  function tone(m,t,d,v,type,atk,rel){
+    var o=ac.createOscillator(),g=ac.createGain();
+    o.type=type;o.frequency.value=hz(m);
+    g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v,t+atk);g.gain.setTargetAtTime(0,t+d,rel);
+    o.connect(g);g.connect(master);o.start(t);o.stop(t+d+rel*6);
+  }
+  function noise(t,d,v,f,hp){
+    var n=Math.floor(ac.sampleRate*d),b=ac.createBuffer(1,n,ac.sampleRate),a=b.getChannelData(0);
+    for(var i=0;i<n;i++)a[i]=Math.random()*2-1;
+    var s=ac.createBufferSource();s.buffer=b;
+    var fl=ac.createBiquadFilter();fl.type=hp?"highpass":"bandpass";fl.frequency.value=f;
+    var g=ac.createGain();g.gain.setValueAtTime(v,t);g.gain.setTargetAtTime(0,t+.01,d/4);
+    s.connect(fl);fl.connect(g);g.connect(master);s.start(t);
+  }
+  function kick(t){
+    var o=ac.createOscillator(),g=ac.createGain();
+    o.frequency.setValueAtTime(95,t);o.frequency.exponentialRampToValueAtTime(40,t+.18);
+    g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(.42,t+.01);g.gain.setTargetAtTime(0,t+.04,.09);
+    o.connect(g);g.connect(master);o.start(t);o.stop(t+.6);
+  }
+  function play(s,t){
+    var bar=Math.floor(s/8)%4,e=s%8,len=eighth*8;
+    if(e===0){
+      CH[bar].forEach(function(m){
+        tone(m,t,len*.92,.04,"triangle",.5,.7);
+        tone(m+.1,t,len*.92,.03,"sine",.6,.8);
+      });
+      tone(BS[bar],t,len*.85,.3,"sine",.04,.45);
+      tone(BS[bar]+12,t,len*.5,.04,"triangle",.05,.3);
+    }
+    if(MEL[s%32]){
+      var m=MEL[s%32];
+      tone(m,t,.7,.05,"sine",.012,.35);
+      tone(m+12,t,.3,.012,"sine",.006,.15);
+    }
+    if(e===0||e===6)kick(t);
+    if(e===4)noise(t,.3,.1,2200);
+    if(e%2===1)noise(t,.06,.02,8500,true);
+  }
+  function sched(){
+    while(nextT<ac.currentTime+.4){
+      var t=nextT+(step%2?eighth*.16:0);
+      play(step%32,t);nextT+=eighth;step++;
+    }
+  }
+  function startMusic(){
+    try{
+      ac=ac||new (window.AudioContext||window.webkitAudioContext)();
+      if(ac.state==="suspended")ac.resume();
+      if(!master){
+        master=ac.createGain();master.gain.value=.9;
+        var lp=ac.createBiquadFilter();lp.type="lowpass";lp.frequency.value=2000;lp.Q.value=.4;
+        var comp=ac.createDynamicsCompressor();comp.threshold.value=-20;comp.ratio.value=3;
+        var L=Math.floor(ac.sampleRate*3.2),ir=ac.createBuffer(2,L,ac.sampleRate);
+        for(var c=0;c<2;c++){var d=ir.getChannelData(c);for(var i=0;i<L;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/L,2.6)}
+        var conv=ac.createConvolver();conv.buffer=ir;
+        var rv=ac.createGain();rv.gain.value=.55;
+        master.connect(lp);lp.connect(comp);
+        lp.connect(conv);conv.connect(rv);rv.connect(comp);
+        comp.connect(ac.destination);
+      }
+      nextT=ac.currentTime+.15;step=0;
+      clearInterval(timer);timer=setInterval(sched,100);on=true;
+      $("mute").style.display="block";$("mute").textContent="Music on";
+    }catch(e){}
+  }
+  function stopMusic(){clearInterval(timer);on=false;$("mute").textContent="Music off"}
+  $("mute").onclick=function(){on?stopMusic():startMusic()};
+
+  /* ---- message sequence ---- */
+  var li=0;
+  function showLine(){
+    var el=$("line");el.style.opacity=0;
+    setTimeout(function(){el.textContent=MESSAGE[li];el.style.opacity=1},200);
+    $("next").textContent=li===MESSAGE.length-1?"Okay, ask me":"Next";
+  }
+  $("open").onclick=function(){
+    startMusic();
+    $("intro").style.display="none";$("msg").style.display="block";showLine();
+  };
+  $("next").onclick=function(){
+    li++;
+    if(li>=MESSAGE.length){$("msg").style.display="none";$("q").style.display="block";placeNo();return}
+    showLine();
+  };
+
+  /* ---- the question ---- */
+  var no=$("no"),yes=$("yes"),tries=0,scale=1;
+  var lines=["No","Are you sure?","Try again","Wrong button","Nice try","The Yes is right there","Okay, now you\u2019re just teasing","Still no? Bold."];
+  function placeNo(){
+    var r=yes.getBoundingClientRect();
+    no.style.left=(r.right+14)+"px";no.style.top=r.top+"px";
+    if(r.right+120>innerWidth){no.style.left=r.left+"px";no.style.top=(r.bottom+14)+"px"}
+  }
+  function dodge(e){
+    if(e)e.preventDefault();
+    tries++;scale=Math.min(2.2,1+tries*.15);
+    yes.style.transform="scale("+scale+")";
+    no.textContent=lines[Math.min(tries,lines.length-1)];
+    var w=no.offsetWidth,h=no.offsetHeight;
+    no.style.left=Math.max(10,Math.random()*(innerWidth-w-20))+"px";
+    no.style.top=Math.max(10,Math.random()*(innerHeight-h-20))+"px";
+  }
+  no.addEventListener("pointerenter",dodge);
+  no.addEventListener("touchstart",dodge,{passive:false});
+  no.addEventListener("click",dodge);
+
+  yes.onclick=function(){
+    $("ask").textContent=name?name+" said yes.":"She said yes.";
+    $("sub").textContent="Best answer I could have asked for. I\u2019m the luckiest.";
+    $("btns").style.display="none";no.style.display="none";
+    $("rec").classList.add("fast");
+    burst();
+  };
+
+  var cv=$("c"),cx=cv.getContext("2d"),ps=[],run=false;
+  function size(){cv.width=innerWidth*devicePixelRatio;cv.height=innerHeight*devicePixelRatio}
+  size();addEventListener("resize",size);
+  function burst(){
+    var cols=["#ff6b87","#e8b04a","#ffffff","#d23f5f"];
+    for(var i=0;i<140;i++)ps.push({x:Math.random()*cv.width,y:-20*Math.random()*devicePixelRatio,vx:(Math.random()-.5)*3,vy:2+Math.random()*4,s:(8+Math.random()*14)*devicePixelRatio,c:cols[i%4],h:Math.random()<.5});
+    if(!run){run=true;tick()}
+  }
+  function heart(x,y,s,c){cx.fillStyle=c;cx.beginPath();cx.moveTo(x,y+s/4);cx.bezierCurveTo(x,y-s/3,x-s/2,y-s/3,x-s/2,y+s/6);cx.bezierCurveTo(x-s/2,y+s/2,x,y+s*.7,x,y+s*.9);cx.bezierCurveTo(x,y+s*.7,x+s/2,y+s/2,x+s/2,y+s/6);cx.bezierCurveTo(x+s/2,y-s/3,x,y-s/3,x,y+s/4);cx.fill()}
+  function tick(){
+    cx.clearRect(0,0,cv.width,cv.height);
+    ps=ps.filter(function(p){return p.y<cv.height+40});
+    ps.forEach(function(p){p.x+=p.vx;p.y+=p.vy;if(p.h)heart(p.x,p.y,p.s,p.c);else{cx.fillStyle=p.c;cx.fillRect(p.x,p.y,p.s/2,p.s/3)}});
+    if(ps.length)requestAnimationFrame(tick);else run=false;
+  }
+})();
+</script>
+</body>
+</html>
